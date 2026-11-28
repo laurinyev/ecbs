@@ -13,10 +13,19 @@ struct CommentFormat {ntl_start: Option<String>, block_start: Option<String>, bl
 
 struct ParserState<'a> {
     peeker: Peekable<Chars<'a>>,
+    
+    // comment detection
     in_comment: bool,
     is_nlt: bool,
     pat_len: u8,
-    possibilities: (bool, bool, bool)
+    possibilities: (bool, bool, bool),
+
+    // enclosures
+    parentheses: i16,
+    square_brackets: i16,
+    curly_braces: i16,
+    quoted: (bool, bool),
+    escaped: bool
 }
 
 pub fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format: &CommentFormat) -> std::io::Result<Vec<Marking>> {
@@ -38,7 +47,14 @@ pub fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format
         in_comment: false,
         is_nlt: false,
         pat_len: 0,
-        possibilities: (false, false, false)
+        possibilities: (false, false, false),
+        
+        // enclosures
+        parentheses: 0,
+        curly_braces: 0,
+        square_brackets: 0,
+        quoted: (false, false),
+        escaped: false,
     };
 
     while let Some(c) = state.peeker.peek() {
@@ -59,35 +75,79 @@ pub fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format
         }
 
         // assumption: c_format.ntl_start != c_format.block_start 
-        match (state.in_comment, state.is_nlt, state.pat_len, state.possibilities.0, state.possibilities.1, state.possibilities.2, c) {
-            (false, false, l, true, _, _, _) 
+        match (state.escaped, c, state.quoted, state.in_comment, state.is_nlt, state.pat_len, state.possibilities.0, state.possibilities.1, state.possibilities.2) {
+            // brackets and stuff
+            (_, '(', _, _, _, _, _, _, _) => {
+                state.parentheses += 1;
+            },
+            (_, ')', _, _, _, _, _, _, _) => {
+                state.parentheses -= 1;
+            },
+            (_, '{', _, _, _, _, _, _, _) => {
+                state.curly_braces+= 1;
+            },
+            (_, '}', _, _, _, _, _, _, _) => {
+                state.curly_braces-= 1;
+            },
+            (_, '[', _, _, _, _, _, _, _) => {
+                state.square_brackets+= 1;
+            },
+            (_, ']', _, _, _, _, _, _, _) => {
+                state.square_brackets-= 1;
+            },
+
+            // quoting
+            (false, '"', _, _, _, _, _, _, _) => {
+                // stops mixing " and ' from working
+                if !state.quoted.0 && !state.quoted.1 {
+                    state.quoted.0 = true;
+                } else {
+                    state.quoted.0 = false;
+                }
+            },
+            (false, '\'', _, _, _, _, _, _, _) => {
+                // stops mixing " and ' from working
+                if !state.quoted.0 && !state.quoted.1 {
+                    state.quoted.1 = true;
+                } else {
+                    state.quoted.1 = false;
+                }
+            },
+
+            (_, _, (false, false), false, false, l, true, _, _) 
                 if c_format.ntl_start.as_ref().map(|s| s.len()) == Some(l as usize)  => {
                     state.in_comment = true;
                     state.is_nlt = true;
                     state.pat_len = 0;
                     print!("\"")
             },
-            (false, false, l, _, true, _, _) 
+            (_, _, _, false, false, l, _, true, _) 
                 if c_format.block_start.as_ref().map(|s| s.len()) == Some(l as usize)  => {
                     state.in_comment = true;
                     state.is_nlt = false;
                     state.pat_len = 0;
                     print!("\"")
             },
-            (true, false, l, _, _, true, _) 
+            (_, _, _, true, false, l, _, _, true) 
                 if c_format.block_end.as_ref().map(|s| s.len()) == Some(l as usize)  => {
                     state.in_comment = false;
                     state.is_nlt = false;
                     state.pat_len = 0;
                     print!("\"\n")
             },
-            (true, true, _, _, _, _, '\n') => {
+            (_, '\n', _, true, true, _, _, _, _) => {
                 state.in_comment = false;
                 state.is_nlt = false;
                 state.pat_len = 0;
                 print!("\"\n")
             },
             _ => ()
+        }
+
+        // escaping(needs precise order of operations so separate)
+        state.escaped = false;
+        if *c == '\\' {
+            state.escaped = true;
         }
 
 

@@ -1,6 +1,6 @@
 # TODO breakdown
 * [X] write the next few steps
-* [ ] quotation awareness
+* [X] quotation awareness
 * [ ] marking discovery
     * [X] source file discovery
     * [x] Domain attribution
