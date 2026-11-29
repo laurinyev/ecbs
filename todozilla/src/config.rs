@@ -55,14 +55,14 @@ impl Config {
     pub fn open(path: &Path) -> Result<Self, std::io::Error>{
         match from_reader(fs::File::open(path)?) {
             Ok(v) => Ok(v),
-            Err(e) => Err(std::io::Error::new(std::io::ErrorKind::Other, e))
+            Err(e) => Err(std::io::Error::other(e))
         } 
     }
 
-    pub fn write(self: &Self, path: &Path) -> Result<(), std::io::Error> {
+    pub fn write(&self, path: &Path) -> Result<(), std::io::Error> {
         match to_writer(fs::File::create(path)?, self) {
             Ok(v) => Ok(v),
-            Err(e) => Err(std::io::Error::new(std::io::ErrorKind::Other, e))
+            Err(e) => Err(std::io::Error::other(e))
         } 
     }
 

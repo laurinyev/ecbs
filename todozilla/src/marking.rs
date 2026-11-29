@@ -34,7 +34,7 @@ struct MarkingParser {
     in_marking: bool
 }
 
-fn process_comment_char(c: &char, parser: &mut MarkingParser, markings: &mut Vec<Marking>, cat_charset: &HashSet<char>, categories: &Vec<String>, filename: &str) {
+fn process_comment_char(c: &char, _parser: &mut MarkingParser, _markings: &mut Vec<Marking>, _cat_charset: &HashSet<char>, _categories: &Vec<String>, _filename: &str) {
     println!("{c}");
 }
 
@@ -53,7 +53,7 @@ fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format: &C
     let contents = std::fs::read_to_string(file)?;
     
     let mut state = CommentParserState {
-        peeker: contents.chars().into_iter().peekable(),
+        peeker: contents.chars().peekable(),
         
         // comment_parsing
         in_comment: false,
@@ -113,19 +113,11 @@ fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format: &C
             // quoting
             (false, '"', _, _, _, _, _, _, _) => {
                 // stops mixing " and ' from working
-                if !state.quoted.0 && !state.quoted.1 {
-                    state.quoted.0 = true;
-                } else {
-                    state.quoted.0 = false;
-                }
+                state.quoted.0 = !state.quoted.0 && !state.quoted.1;
             },
             (false, '\'', _, _, _, _, _, _, _) => {
                 // stops mixing " and ' from working
-                if !state.quoted.0 && !state.quoted.1 {
-                    state.quoted.1 = true;
-                } else {
-                    state.quoted.1 = false;
-                }
+                state.quoted.1 = !state.quoted.0 && !state.quoted.1;
             },
 
             (_, _, (false, false), false, false, l, true, _, _) 
@@ -151,7 +143,7 @@ fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format: &C
                 state.is_nlt = false;
                 state.pat_len = 0;
             },
-            (_, c, _, true, _, _, _, _, _) => process_comment_char(c, &mut parser, &mut toret, &cat_charset, &categories, filename),
+            (_, c, _, true, _, _, _, _, _) => process_comment_char(c, &mut parser, &mut toret, cat_charset, categories, filename),
             _ => ()
         }
 
@@ -182,11 +174,11 @@ pub fn discover_markings(config: Config) -> std::io::Result<Vec<Marking>> {
     let mut comment_formats = HashMap::<String, CommentFormat>::new();
 
     for f in &config.comment_formats {
-        if f.ext.len() == 0 {
+        if f.ext.is_empty() {
             continue
         }
 
-        let ext = if f.ext.chars().nth(0).unwrap() == '.' {
+        let ext = if f.ext.starts_with('.') {
             f.ext[1..].to_string()
         } else {
             f.ext.clone()
@@ -200,34 +192,30 @@ pub fn discover_markings(config: Config) -> std::io::Result<Vec<Marking>> {
 
     let mut toret = vec![];
 
-    for e in walker {
-        if let Ok(e) = e {
-            if !e.file_type().is_file() {
-                continue;
-            }
-
-            if let Some(x) = e.path().extension() {
-                if let Some(s) = x.to_str() {
-                    if comment_formats.contains_key(s) {
-                        let stripped_path = match e.path().strip_prefix(&dir2walk) {
-                            Ok(v) => v,
-                            Err(e) => return Err(std::io::Error::new(InvalidInput, format!("Could not strip path: {e}")))
-                        };
-
-                        let domain = config.domains.as_ref().and_then(|d| {
-                            d.iter().find_map(|f| {
-                                let (k, v) = f.iter().next()?;
-                                let prefix = v.as_str();
-                                stripped_path.starts_with(prefix).then(|| k.to_string())
-                            })
-                        });
-                       
-                        let file_markings = scan_file(&config, stripped_path, domain, &comment_formats[s], &categorey_charset, &config.categories)?;
-                        toret.extend(file_markings);
-                    }
-                }
-            }
+    for e in walker.into_iter().flatten() {
+        if !e.file_type().is_file() {
+            continue;
         }
+
+        if let Some(x) = e.path().extension()
+            && let Some(s) = x.to_str()
+                && comment_formats.contains_key(s) {
+                    let stripped_path = match e.path().strip_prefix(&dir2walk) {
+                        Ok(v) => v,
+                        Err(e) => return Err(std::io::Error::new(InvalidInput, format!("Could not strip path: {e}")))
+                    };
+
+                    let domain = config.domains.as_ref().and_then(|d| {
+                        d.iter().find_map(|f| {
+                            let (k, v) = f.iter().next()?;
+                            let prefix = v.as_str();
+                            stripped_path.starts_with(prefix).then(|| k.to_string())
+                        })
+                    });
+                   
+                    let file_markings = scan_file(&config, stripped_path, domain, &comment_formats[s], &categorey_charset, &config.categories)?;
+                    toret.extend(file_markings);
+                }
     }
 
     Ok(toret)

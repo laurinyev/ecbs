@@ -56,7 +56,7 @@ fn init() -> error::Result<()> {
     };
 
     let config = Config::new(&markings_heading, &ephemeral_heading);
-    match config.write(&Path::new("./TZ.yml")) {
+    match config.write(Path::new("./TZ.yml")) {
         Ok(_) => (),
         Err(e) => return error::error(error::ErrorCode::INTERNAL, Some(e.to_string())) 
     };
@@ -95,7 +95,7 @@ fn init() -> error::Result<()> {
 
     let markings_write = match markings_heading {
         Some(v) => format!("# {v}\n\n"),
-        None => format!("# Code Markings\n\n")    
+        None => "# Code Markings\n\n".to_string()    
     };
 
     match file.write_all(markings_write.as_bytes()) {
@@ -135,7 +135,7 @@ fn exclude(config: Config) -> error::Result<()> {
 
 fn main() -> ExitCode {
     let args = CLI::parse();
-    let config = match config::Config::open(&Path::new("./TZ.yml")) {
+    let config = match config::Config::open(Path::new("./TZ.yml")) {
         Ok(v) => v,
         Err(e) => {
             if args.cmd != Commands::Init {
