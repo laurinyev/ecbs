@@ -9,6 +9,7 @@ categories:
     - "TODO"
     - "BUG"
     - "WARNING"
+    - "ASSUMPTION"
     - "HACK"
     - "HACK HACK"
     - "HACK HACK HACK"

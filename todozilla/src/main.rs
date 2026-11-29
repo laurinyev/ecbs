@@ -114,7 +114,7 @@ fn init() -> error::Result<()> {
 }
 
 fn regen(config: Config) -> error::Result<()> {
-    let _ = marking::discover_markings(config);
+    println!("markings discovered: {:?}", marking::discover_markings(config));
 
     Ok(())
 }

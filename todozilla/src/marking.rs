@@ -2,6 +2,7 @@ use crate::config::*;
 use std::{collections::{HashMap, HashSet}, io::ErrorKind::{InvalidFilename, InvalidInput}, iter::Peekable, path::Path, str::Chars, vec};
 use walkdir::WalkDir;
 
+#[derive(Debug)]
 pub struct Marking {
     pub domain: Option<String>,
     pub file: String,
@@ -34,11 +35,57 @@ struct MarkingParser {
     in_marking: bool
 }
 
-fn process_comment_char(c: &char, _parser: &mut MarkingParser, _markings: &mut Vec<Marking>, _cat_charset: &HashSet<char>, _categories: &Vec<String>, _filename: &str) {
-    println!("{c}");
+fn process_comment_char(c: &char, parser: &mut MarkingParser, paren_state: (&mut i16, &mut i16, &mut i16), markings: &mut Vec<Marking>, category_data: (&HashSet<char>, &HashSet<&str>), place: (&str, &Option<String>)) {
+    match parser.in_marking {
+        false => {
+            if category_data.0.contains(c) {
+                parser.category_stub.push(*c);
+            } else {
+                if parser.category_stub.len() != 0 {
+                    parser.category_stub.clear();
+                }
+            }
+            
+            //ASSUMPTION: no category starts or ends with a space
+            if category_data.1.contains(parser.category_stub.trim()) {
+                parser.in_marking = true; 
+            }
+        },
+        true => {
+            if parser.text_stub.len() == 0 {
+                if *c == ':' {
+                    parser.text_stub.push(*c);
+                    *paren_state.0 = 0;
+                    *paren_state.1 = 0;
+                    *paren_state.2 = 0;
+                } else {
+                    markings.push(Marking {
+                        domain: place.1.clone(), file: place.0.to_string(),
+                        //ASSUMPTION: no category starts or ends with a space
+                        category: parser.category_stub.trim().to_string(),
+                        text: parser.text_stub.clone()
+                    });
+                    parser.in_marking = false;
+                    parser.category_stub.clear();
+                }
+            } else {
+                parser.text_stub.push(*c);
+                if *paren_state.0 < 0 || *paren_state.1 < 0 || *paren_state.2 < 0 {
+                    markings.push(Marking {
+                        domain: place.1.clone(), file: place.0.to_string(),
+                        //ASSUMPTION: no category starts or ends with a space
+                        category: parser.category_stub.trim().to_string(),
+                        text: parser.text_stub[1..].to_string()
+                    });
+                    parser.in_marking = false;
+                    parser.category_stub.clear();
+                }
+            }
+        }
+    }
 }
 
-fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format: &CommentFormat, cat_charset: &HashSet<char>, categories: &Vec<String>) -> std::io::Result<Vec<Marking>> {
+fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format: &CommentFormat, cat_charset: &HashSet<char>, categories: &HashSet<&str>) -> std::io::Result<Vec<Marking>> {
     println!("Scan file called with: <config ommitted for brevity> {file:?} {domain:?}");
     
     let mut toret = vec![];
@@ -88,62 +135,106 @@ fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format: &C
             state.pat_len += 1;
         }
 
-        // assumption: c_format.ntl_start != c_format.block_start 
-        match (state.escaped, c, state.quoted, state.in_comment, state.is_nlt, state.pat_len, state.possibilities.0, state.possibilities.1, state.possibilities.2) {
+        match (state.escaped, c) {
             // brackets and stuff
-            (_, '(', _, _, _, _, _, _, _) => {
+            (_, '(') => {
                 state.parentheses += 1;
             },
-            (_, ')', _, _, _, _, _, _, _) => {
+            (_, ')') => {
                 state.parentheses -= 1;
             },
-            (_, '{', _, _, _, _, _, _, _) => {
-                state.curly_braces+= 1;
+            (_, '{') => {
+                state.curly_braces += 1;
             },
-            (_, '}', _, _, _, _, _, _, _) => {
-                state.curly_braces-= 1;
+            (_, '}') => {
+                state.curly_braces -= 1;
             },
-            (_, '[', _, _, _, _, _, _, _) => {
-                state.square_brackets+= 1;
+            (_, '[') => {
+                state.square_brackets += 1;
             },
-            (_, ']', _, _, _, _, _, _, _) => {
-                state.square_brackets-= 1;
+            (_, ']') => {
+                state.square_brackets -= 1;
             },
 
             // quoting
-            (false, '"', _, _, _, _, _, _, _) => {
+            (false, '"') => {
                 // stops mixing " and ' from working
                 state.quoted.0 = !state.quoted.0 && !state.quoted.1;
             },
-            (false, '\'', _, _, _, _, _, _, _) => {
+            (false, '\'') => {
                 // stops mixing " and ' from working
                 state.quoted.1 = !state.quoted.0 && !state.quoted.1;
             },
+            _ => ()
+        }
 
-            (_, _, (false, false), false, false, l, true, _, _) 
+        // ASSUMPTION: c_format.ntl_start != c_format.block_start
+        // ASSUMPTION: the comment pattern either doesn't contain parentheses or it's balanced
+        match (c, state.quoted, state.in_comment, state.is_nlt, state.pat_len, state.possibilities.0, state.possibilities.1, state.possibilities.2) {
+            (_, (false, false), false, false, l, true, _, _) 
                 if c_format.ntl_start.as_ref().map(|s| s.len()) == Some(l as usize)  => {
                     state.in_comment = true;
                     state.is_nlt = true;
                     state.pat_len = 0;
             },
-            (_, _, _, false, false, l, _, true, _) 
+            (_, _, false, false, l, _, true, _) 
                 if c_format.block_start.as_ref().map(|s| s.len()) == Some(l as usize)  => {
                     state.in_comment = true;
                     state.is_nlt = false;
                     state.pat_len = 0;
+
             },
-            (_, _, _, true, false, l, _, _, true) 
+            (_, _, true, false, l, _, _, true) 
                 if c_format.block_end.as_ref().map(|s| s.len()) == Some(l as usize)  => {
                     state.in_comment = false;
                     state.is_nlt = false;
                     state.pat_len = 0;
+
+                    if parser.in_marking {
+                        if parser.text_stub.len() != 0 && parser.text_stub.chars().nth(0) == Some(':') {
+                            toret.push(Marking {
+                                domain: domain.clone(), file: filename.to_string(),
+                                //ASSUMPTION: no category starts or ends with a space
+                                category: parser.category_stub.trim().to_string(),
+                                text: parser.text_stub[1..].to_string()
+                            });
+                        } else {
+                            toret.push(Marking {
+                                domain: domain.clone(), file: filename.to_string(),
+                                //ASSUMPTION: no category starts or ends with a space
+                                category: parser.category_stub.trim().to_string(),
+                                text: parser.text_stub.clone()
+                            });
+                        }
+                        parser.in_marking = false;
+                        parser.category_stub.clear();
+                    }
             },
-            (_, '\n', _, true, true, _, _, _, _) => {
+            ('\n', _, true, true, _, _, _, _) => {
                 state.in_comment = false;
                 state.is_nlt = false;
                 state.pat_len = 0;
+                    
+                if parser.in_marking {
+                    if parser.text_stub.len() != 0 && parser.text_stub.chars().nth(0) == Some(':') {
+                        toret.push(Marking {
+                            domain: domain.clone(), file: filename.to_string(),
+                            category: parser.category_stub.clone(),
+                            text: parser.text_stub[1..].to_string()
+                        });
+                    } else {
+                        toret.push(Marking {
+                            domain: domain.clone(), file: filename.to_string(),
+                            category: parser.category_stub.clone(),
+                            text: parser.text_stub.clone()
+                        });
+                    }
+                    parser.in_marking = false;
+                    parser.category_stub.clear();
+                }
+
             },
-            (_, c, _, true, _, _, _, _, _) => process_comment_char(c, &mut parser, &mut toret, cat_charset, categories, filename),
+            (c, _, true, _, _, _, _, _) => process_comment_char(c, &mut parser, (&mut state.parentheses, &mut state.curly_braces, &mut state.square_brackets), &mut toret, (cat_charset, categories), (filename, &domain)),
             _ => ()
         }
 
@@ -164,11 +255,13 @@ pub fn discover_markings(config: Config) -> std::io::Result<Vec<Marking>> {
     let dir2walk = config.base_dir.clone().unwrap_or(".".to_string());
 
     let mut categorey_charset = HashSet::<char>::new();
+    let mut categories = HashSet::<&str>::new();
 
     for cat in &config.categories {
         for c in cat.chars() {
             categorey_charset.insert(c);
         }
+        categories.insert(&cat);
     }
 
     let mut comment_formats = HashMap::<String, CommentFormat>::new();
@@ -213,7 +306,7 @@ pub fn discover_markings(config: Config) -> std::io::Result<Vec<Marking>> {
                         })
                     });
                    
-                    let file_markings = scan_file(&config, stripped_path, domain, &comment_formats[s], &categorey_charset, &config.categories)?;
+                    let file_markings = scan_file(&config, stripped_path, domain, &comment_formats[s], &categorey_charset, &categories)?;
                     toret.extend(file_markings);
                 }
     }
