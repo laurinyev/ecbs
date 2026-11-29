@@ -79,6 +79,7 @@ fn process_comment_char(c: &char, parser: &mut MarkingParser, paren_state: (&mut
                     });
                     parser.in_marking = false;
                     parser.category_stub.clear();
+                    parser.text_stub.clear();
                 }
             }
         }
@@ -208,6 +209,7 @@ fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format: &C
                         }
                         parser.in_marking = false;
                         parser.category_stub.clear();
+                        parser.text_stub.clear();
                     }
             },
             ('\n', _, true, true, _, _, _, _) => {
@@ -231,6 +233,7 @@ fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format: &C
                     }
                     parser.in_marking = false;
                     parser.category_stub.clear();
+                    parser.text_stub.clear();
                 }
 
             },
