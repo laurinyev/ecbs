@@ -1,5 +1,5 @@
 use crate::config::*;
-use std::{collections::HashMap, io::ErrorKind::{InvalidFilename, InvalidInput}, iter::Peekable, path::Path, vec, str::Chars};
+use std::{collections::{HashMap, HashSet}, io::ErrorKind::{InvalidFilename, InvalidInput}, iter::Peekable, path::Path, str::Chars, vec};
 use walkdir::WalkDir;
 
 pub struct Marking {
@@ -11,7 +11,7 @@ pub struct Marking {
 
 struct CommentFormat {ntl_start: Option<String>, block_start: Option<String>, block_end: Option<String>}
 
-struct ParserState<'a> {
+struct CommentParserState<'a> {
     peeker: Peekable<Chars<'a>>,
     
     // comment detection
@@ -28,9 +28,21 @@ struct ParserState<'a> {
     escaped: bool
 }
 
-pub fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format: &CommentFormat) -> std::io::Result<Vec<Marking>> {
+struct MarkingParser {
+    category_stub: String,
+    text_stub: String,
+    in_marking: bool
+}
+
+fn process_comment_char(c: &char, parser: &mut MarkingParser, markings: &mut Vec<Marking>, cat_charset: &HashSet<char>, categories: &Vec<String>, filename: &str) {
+    println!("{c}");
+}
+
+fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format: &CommentFormat, cat_charset: &HashSet<char>, categories: &Vec<String>) -> std::io::Result<Vec<Marking>> {
     println!("Scan file called with: <config ommitted for brevity> {file:?} {domain:?}");
-     
+    
+    let mut toret = vec![];
+
     let filename = match file.to_str() {
         Some(v) => v,
         None => {
@@ -40,7 +52,7 @@ pub fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format
 
     let contents = std::fs::read_to_string(file)?;
     
-    let mut state = ParserState {
+    let mut state = CommentParserState {
         peeker: contents.chars().into_iter().peekable(),
         
         // comment_parsing
@@ -57,11 +69,13 @@ pub fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format
         escaped: false,
     };
 
-    while let Some(c) = state.peeker.peek() {
-        if state.in_comment {
-            print!("{c}");
-        }
+    let mut parser = MarkingParser {
+        category_stub: String::new(),
+        text_stub: String::new(),
+        in_marking: false
+    };
 
+    while let Some(c) = state.peeker.peek() {
         state.possibilities = (
             c_format.ntl_start  .as_ref().map(|s| s.chars().nth(state.pat_len.into())) == Some(Some(*c)),
             c_format.block_start.as_ref().map(|s| s.chars().nth(state.pat_len.into())) == Some(Some(*c)),
@@ -119,28 +133,25 @@ pub fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format
                     state.in_comment = true;
                     state.is_nlt = true;
                     state.pat_len = 0;
-                    print!("\"")
             },
             (_, _, _, false, false, l, _, true, _) 
                 if c_format.block_start.as_ref().map(|s| s.len()) == Some(l as usize)  => {
                     state.in_comment = true;
                     state.is_nlt = false;
                     state.pat_len = 0;
-                    print!("\"")
             },
             (_, _, _, true, false, l, _, _, true) 
                 if c_format.block_end.as_ref().map(|s| s.len()) == Some(l as usize)  => {
                     state.in_comment = false;
                     state.is_nlt = false;
                     state.pat_len = 0;
-                    print!("\"\n")
             },
             (_, '\n', _, true, true, _, _, _, _) => {
                 state.in_comment = false;
                 state.is_nlt = false;
                 state.pat_len = 0;
-                print!("\"\n")
             },
+            (_, c, _, true, _, _, _, _, _) => process_comment_char(c, &mut parser, &mut toret, &cat_charset, &categories, filename),
             _ => ()
         }
 
@@ -154,11 +165,19 @@ pub fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format
         state.peeker.next();
     }
 
-    Ok(vec![])
+    Ok(toret)
 }
 
 pub fn discover_markings(config: Config) -> std::io::Result<Vec<Marking>> {
     let dir2walk = config.base_dir.clone().unwrap_or(".".to_string());
+
+    let mut categorey_charset = HashSet::<char>::new();
+
+    for cat in &config.categories {
+        for c in cat.chars() {
+            categorey_charset.insert(c);
+        }
+    }
 
     let mut comment_formats = HashMap::<String, CommentFormat>::new();
 
@@ -203,7 +222,7 @@ pub fn discover_markings(config: Config) -> std::io::Result<Vec<Marking>> {
                             })
                         });
                        
-                        let file_markings = scan_file(&config, stripped_path, domain, &comment_formats[s])?;
+                        let file_markings = scan_file(&config, stripped_path, domain, &comment_formats[s], &categorey_charset, &config.categories)?;
                         toret.extend(file_markings);
                     }
                 }
