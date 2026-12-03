@@ -53,6 +53,7 @@ impl Config {
     }
 
     pub fn open(path: &Path) -> Result<Self, std::io::Error>{
+        //TODO: enforce assumptions
         match from_reader(fs::File::open(path)?) {
             Ok(v) => Ok(v),
             Err(e) => Err(std::io::Error::other(e))

@@ -1,8 +1,8 @@
 # TODO breakdown
 * [X] write the next few steps
-* [X] quotation awareness
-* [X] marking discovery
-    * [X] source file discovery
-    * [x] Domain attribution
-    * [x] comment extraction(based on the correct comment format)
-    * [X] marking parsing
+* [X] remove scan debug
+* [X] trim marking texts
+* [X] safeify the `:` removal
+* [ ] Markdown parsing
+    * [ ] Removing the contents of a heading
+    * [ ] WIP marking formatting

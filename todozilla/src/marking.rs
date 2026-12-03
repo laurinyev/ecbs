@@ -63,7 +63,7 @@ fn process_comment_char(c: &char, parser: &mut MarkingParser, paren_state: (&mut
                         domain: place.1.clone(), file: place.0.to_string(),
                         //ASSUMPTION: no category starts or ends with a space
                         category: parser.category_stub.trim().to_string(),
-                        text: parser.text_stub.clone()
+                        text: parser.text_stub.trim().to_string()
                     });
                     parser.in_marking = false;
                     parser.category_stub.clear();
@@ -75,7 +75,7 @@ fn process_comment_char(c: &char, parser: &mut MarkingParser, paren_state: (&mut
                         domain: place.1.clone(), file: place.0.to_string(),
                         //ASSUMPTION: no category starts or ends with a space
                         category: parser.category_stub.trim().to_string(),
-                        text: parser.text_stub[1..].to_string()
+                        text: parser.text_stub.strip_prefix(":").or(Some("")).unwrap().trim().to_string()
                     });
                     parser.in_marking = false;
                     parser.category_stub.clear();
@@ -87,8 +87,6 @@ fn process_comment_char(c: &char, parser: &mut MarkingParser, paren_state: (&mut
 }
 
 fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format: &CommentFormat, cat_charset: &HashSet<char>, categories: &HashSet<&str>) -> std::io::Result<Vec<Marking>> {
-    println!("Scan file called with: <config ommitted for brevity> {file:?} {domain:?}");
-    
     let mut toret = vec![];
 
     let filename = match file.to_str() {
@@ -197,14 +195,14 @@ fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format: &C
                                 domain: domain.clone(), file: filename.to_string(),
                                 //ASSUMPTION: no category starts or ends with a space
                                 category: parser.category_stub.trim().to_string(),
-                                text: parser.text_stub[1..].to_string()
+                                text: parser.text_stub.strip_prefix(":").or(Some("")).unwrap().trim().to_string()
                             });
                         } else {
                             toret.push(Marking {
                                 domain: domain.clone(), file: filename.to_string(),
                                 //ASSUMPTION: no category starts or ends with a space
                                 category: parser.category_stub.trim().to_string(),
-                                text: parser.text_stub.clone()
+                                text: parser.text_stub.trim().to_string()
                             });
                         }
                         parser.in_marking = false;
@@ -221,14 +219,14 @@ fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format: &C
                     if parser.text_stub.len() != 0 && parser.text_stub.chars().nth(0) == Some(':') {
                         toret.push(Marking {
                             domain: domain.clone(), file: filename.to_string(),
-                            category: parser.category_stub.clone(),
-                            text: parser.text_stub[1..].to_string()
+                            category: parser.category_stub.trim().to_string(),
+                            text: parser.text_stub.strip_prefix(":").or(Some("")).unwrap().trim().to_string()
                         });
                     } else {
                         toret.push(Marking {
                             domain: domain.clone(), file: filename.to_string(),
-                            category: parser.category_stub.clone(),
-                            text: parser.text_stub.clone()
+                            category: parser.category_stub.trim().to_string(),
+                            text: parser.text_stub.trim().to_string()
                         });
                     }
                     parser.in_marking = false;
@@ -250,6 +248,8 @@ fn scan_file(_config: &Config, file: &Path, domain: Option<String>, c_format: &C
 
         state.peeker.next();
     }
+
+    //TODO: edge case handling for unclosed comment
 
     Ok(toret)
 }
