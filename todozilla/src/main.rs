@@ -1,6 +1,8 @@
+#![feature(trim_prefix_suffix)]
 mod config;
 mod error;
 mod marking;
+mod markdown;
 mod tui;
 
 use std::{io::Write, path::Path, process::ExitCode};

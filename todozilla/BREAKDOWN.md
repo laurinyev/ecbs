@@ -3,6 +3,6 @@
 * [X] remove scan debug
 * [X] trim marking texts
 * [X] safeify the `:` removal
-* [ ] Markdown parsing
+* [X] Markdown parsing
     * [ ] Removing the contents of a heading
     * [ ] WIP marking formatting
