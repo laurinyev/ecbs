@@ -4,5 +4,5 @@
 * [X] trim marking texts
 * [X] safeify the `:` removal
 * [X] Markdown parsing
-    * [ ] Removing the contents of a heading
+    * [X] Removing the contents of a heading
     * [ ] WIP marking formatting

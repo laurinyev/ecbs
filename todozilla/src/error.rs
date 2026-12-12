@@ -67,14 +67,11 @@ define_error_codes! {
     /// `TZ.yml` already exists.
     pub const CONFIG_ALREADY_EXISTS: i32 = 14;
 
-    /// `TZ.md` does not exist.
-    pub const MARKDOWN_NOT_FOUND: i32 = 20;
-
-    /// `TZ.md` exists but cannot be read.
-    pub const MARKDOWN_UNREADABLE: i32 = 21;
+    /// `TZ.md` cannot be read.
+    pub const MARKDOWN_UNREADABLE: i32 = 20;
 
     /// `TZ.md` cannot be written.
-    pub const MARKDOWN_WRITE_FAILED: i32 = 22;
+    pub const MARKDOWN_WRITE_FAILED: i32 = 21;
 
     /// The Code Markings heading is missing from `TZ.md`.
     pub const MARKINGS_HEADING_NOT_FOUND: i32 = 23;

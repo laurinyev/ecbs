@@ -1,11 +1,13 @@
 #![feature(trim_prefix_suffix)]
+#![feature(stmt_expr_attributes)]
+
 mod config;
 mod error;
 mod marking;
 mod markdown;
 mod tui;
 
-use std::{io::Write, path::Path, process::ExitCode};
+use std::{fs, io::{Read, Write}, path::Path, process::ExitCode};
 use clap::{Parser, Subcommand};
 use config::Config;
 
@@ -121,11 +123,40 @@ fn regen(config: Config) -> error::Result<()> {
     Ok(())
 }
 
+#[allow(unused_assignments)]
 fn empty(config: Config) -> error::Result<()> {
     if config.ephemeral_heading.is_none() {
         return error::error(error::ErrorCode::EPHEMERAL_DISABLED, None)
     }
-    error::error(error::ErrorCode::INTERNAL, Some("empty unimplemented".to_string()))
+    let mut buf = String::new(); 
+    let result = match fs::File::open("TZ.md") {
+        Ok(mut v) => v.read_to_string(&mut buf),
+        Err(e) => {
+            return error::error(error::ErrorCode::MARKDOWN_UNREADABLE, Some(format!("{e}")));
+        }
+    };
+
+    match result {
+        Ok(_) => (),
+        Err(e) => {
+            return error::error(error::ErrorCode::MARKDOWN_UNREADABLE, Some(format!("{e}")));
+        }
+    }
+
+    let mut md_doc = markdown::MarkdownDocument::from(&buf);
+
+    md_doc.empty_heading(&config.ephemeral_heading.unwrap());
+
+    buf = md_doc.stringify();
+    match fs::File::create("TZ.md") {
+        Ok(mut v) => match v.write_fmt(format_args!("{buf}")) {
+            Ok(_) => (), 
+            Err(e) => return error::error(error::ErrorCode::MARKDOWN_WRITE_FAILED, Some(format!("{e}"))),
+        },
+        Err(e) => return error::error(error::ErrorCode::MARKDOWN_WRITE_FAILED, Some(format!("{e}"))),
+    };
+
+    Ok(())
 }
 
 fn exclude(config: Config) -> error::Result<()> {
@@ -140,16 +171,16 @@ fn main() -> ExitCode {
     let config = match config::Config::open(Path::new("./TZ.yml")) {
         Ok(v) => v,
         Err(e) => {
-            if args.cmd != Commands::Init {
+            if args.cmd == Commands::Init {
+                Config::default()
+            } else {
                 eprint!("{e}");
                 return ExitCode::FAILURE
-            } else {
-                Config::default()
             }
         }
     };
 
-    println!("{config:?}");
+    //println!("{config:?}");
 
     let result = match args.cmd {
         Commands::Init    => init(),

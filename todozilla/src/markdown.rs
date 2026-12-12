@@ -11,8 +11,8 @@ impl MarkdownDocument {
     }
 
     //ASSUMPTION: the file can't start with the contents of <title>
-    pub fn find_heading(&self, title: &str) -> Option<String>{
-        self.headings.iter().filter(|i| i.trim_prefix("# ").starts_with(&format!("{title}\n" )) || *i == title).nth(0).cloned()
+    pub fn find_heading(&self, title: &str) -> Option<&String>{
+        self.headings.iter().filter(|i| i.trim_prefix("# ").starts_with(&format!("{title}\n" )) || *i == title).nth(0)
     }
     
     //ASSUMPTION: the file can't start with the contents of <title>
